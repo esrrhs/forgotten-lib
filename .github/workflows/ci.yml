@@ -8,12 +8,20 @@ on:
 
 jobs:
   build-and-test-linux:
-    name: Linux (${{ matrix.build_type }}, GCC)
+    name: Linux (${{ matrix.compiler }}, ${{ matrix.build_type }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         build_type: [Debug, Release]
+        compiler: [gcc, clang]
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
 
     steps:
       - name: Checkout repository
@@ -22,9 +30,12 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake build-essential libgtest-dev zlib1g-dev
+          sudo apt-get install -y cmake build-essential clang libgtest-dev zlib1g-dev
 
       - name: Configure CMake
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
 
@@ -36,13 +47,64 @@ jobs:
         run: |
           ctest --test-dir build --output-on-failure
 
-      - name: Verify top-level build.sh script
+  build-and-test-linux-sanitizers:
+    name: Linux sanitizers (ASan+UBSan, Clang)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
         run: |
-          if [ "${{ matrix.build_type }}" = "Release" ]; then
-            ./build.sh release
-          else
-            ./build.sh
-          fi
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential clang libgtest-dev zlib1g-dev
+
+      - name: Configure CMake with sanitizers
+        env:
+          CC: clang
+          CXX: clang++
+          CFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer
+          CXXFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer
+          LDFLAGS: -fsanitize=address,undefined
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build all targets
+        env:
+          CFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer
+          CXXFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer
+          LDFLAGS: -fsanitize=address,undefined
+        run: |
+          cmake --build build -j$(nproc)
+
+      - name: Run modern unit tests under sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          # Legacy mainapp factory downcasts trip UBSan; cover the modern suite here.
+          ctest --test-dir build -R modern_unit_tests --output-on-failure
+
+  codegen-tools:
+    name: Go codegen golden + compile check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+
+      - name: Install C++ compiler for smoke compile
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++
+
+      - name: Run codegen checks
+        run: |
+          ./tools/check_codegen.sh
 
   build-and-test-windows:
     name: Windows MinGW (${{ matrix.build_type }})

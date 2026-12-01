@@ -42,7 +42,19 @@ add_subdirectory(forgotten-lib)   # or wherever you placed this repo
 
 add_executable(my_game_server main.cpp)
 target_link_libraries(my_game_server PRIVATE fengine)
+# alias also available: forgotten-lib::fengine
 ```
+
+When consumed via `add_subdirectory`, tools and tests are **off by default** so host projects are not forced to build them or inherit warning flags. Useful options:
+
+| Option | Default (top-level / subdirectory) | Meaning |
+| :--- | :--- | :--- |
+| `FORGOTTEN_LIB_BUILD_TOOLS` | ON / OFF | Build `tools/*` binaries |
+| `FORGOTTEN_LIB_BUILD_TESTS` | ON / OFF | Build legacy + unit tests |
+| `FORGOTTEN_LIB_ENABLE_GTEST` | ON | Build modern GoogleTest suite when GTest is available |
+| `FORGOTTEN_LIB_FETCH_GTEST` | OFF | Allow FetchContent download of GTest (offline-safe default) |
+
+`fengine` is an `INTERFACE` library with `cxx_std_17`, install/export support (`forgotten-lib::fengine`), and target-level link deps only—no global `add_compile_options` pollution for consumers.
 
 ### Direct includes
 
@@ -123,15 +135,22 @@ cd ../genmsg  && go build -o genmsg .
 
 - Compiler: GCC 9+ / Clang 10+ / MinGW-w64 (x86-64), C++17  
 - CMake 3.16+; optional GoogleTest and zlib  
+- GoogleTest is optional: install it on the system, or pass `-DFORGOTTEN_LIB_FETCH_GTEST=ON` to download. With the default `FORGOTTEN_LIB_FETCH_GTEST=OFF`, missing GTest simply skips the modern unit suite (legacy CTest cases still run).
 
 ```bash
-./build.sh              # Debug + tests
-./build.sh release      # Release + tests
+./build.sh              # Debug + CTest
+./build.sh release      # Release + CTest
 
 # or
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure
+```
+
+Go codegen regression (golden diff + compile check):
+
+```bash
+./tools/check_codegen.sh
 ```
 
 ---
@@ -140,7 +159,9 @@ ctest --test-dir build --output-on-failure
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
-- Linux GCC: Debug / Release  
+- Linux GCC and Clang: Debug / Release  
+- Linux Clang ASan + UBSan  
+- Go codegen golden diff + generated-header compile check  
 - Windows MinGW-w64: Debug / Release  
 
 ---
