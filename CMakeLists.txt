@@ -6,50 +6,35 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Default to Debug if not specified
-if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Choose build type: Debug Release RelWithDebInfo MinSizeRel" FORCE)
+# Detect whether this repo is the top-level project or consumed via add_subdirectory.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(FORGOTTEN_LIB_IS_TOP_LEVEL ON)
+else()
+    set(FORGOTTEN_LIB_IS_TOP_LEVEL OFF)
 endif()
 
-# Output directories matching original repository layout
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/lib")
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/lib")
+option(FORGOTTEN_LIB_BUILD_TOOLS "Build forgotten-lib companion tools" ${FORGOTTEN_LIB_IS_TOP_LEVEL})
+option(FORGOTTEN_LIB_BUILD_TESTS "Build forgotten-lib tests" ${FORGOTTEN_LIB_IS_TOP_LEVEL})
+option(FORGOTTEN_LIB_ENABLE_GTEST "Build modern GoogleTest suite when GTest is available" ON)
+option(FORGOTTEN_LIB_FETCH_GTEST "Allow downloading GoogleTest via FetchContent when not found" OFF)
 
-# Common compiler options
-if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    add_compile_options(
-        -m64
-        -Wall
-        -gdwarf-2
-        -Wno-unused-parameter
-        -Wno-unused-variable
-        -Wno-unused-function
-        -Wno-unused-but-set-variable
-        -Wno-misleading-indentation
-        -Wno-class-memaccess
-        -Wno-stringop-truncation
-    )
-    add_compile_options("$<$<COMPILE_LANGUAGE:C>:-fwrapv>")
-    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-fwrapv>")
+# Keep output dirs local to this project only when built standalone.
+if(FORGOTTEN_LIB_IS_TOP_LEVEL)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/lib")
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/lib")
 endif()
 
-add_compile_definitions(_USE_MATH_DEFINES)
-
-if(WIN32)
-    add_compile_definitions(WIN32 _WIN32 NOMINMAX)
-endif()
-
-# ZLIB support
+# Optional zlib; linked on the INTERFACE target so consumers opt in cleanly.
 find_package(ZLIB QUIET)
-if(TARGET ZLIB::ZLIB)
-    add_compile_definitions(HAVE_ZLIB)
+
+add_subdirectory(fakengine)
+
+if(FORGOTTEN_LIB_BUILD_TOOLS)
+    add_subdirectory(tools)
 endif()
 
-# Subdirectories
-add_subdirectory(fakengine)
-add_subdirectory(tools)
-
-# Testing
-enable_testing()
-add_subdirectory(test)
+if(FORGOTTEN_LIB_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(test)
+endif()

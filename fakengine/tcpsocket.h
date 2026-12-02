@@ -351,7 +351,11 @@ public:
 	}
 	static force_inline int32_t getsockopt(socket_t s, int32_t level, int32_t optname, void * optval, socklen_t * optlen) 
 	{
-		return ::getsockopt(s, level, optname, (const char *)optval, optlen);
+#if defined(WIN32)
+		return ::getsockopt(s, level, optname, (char *)optval, optlen);
+#else
+		return ::getsockopt(s, level, optname, optval, optlen);
+#endif
 	}
 	static force_inline int32_t setsockopt(socket_t s, int32_t level, int32_t optname, const void * optval, socklen_t optlen) 
 	{
